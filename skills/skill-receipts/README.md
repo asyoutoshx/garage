@@ -95,7 +95,7 @@ Both fixes in that last line are tested: the same skill as `/model-probe` was se
 | `--last [N]` | Only the N most recent runs (1 if no number). |
 | `--since SPEC` | Only runs since `30m`, `24h`, `7d`, `2w`, or a date like `2026-12-01`. Dates and times are UTC. Headless output has no timestamps, so those runs are kept, with a warning. |
 | `--skill NAME` | Only this skill (exact name, or the part after `plugin:`). |
-| `--all` | Also show skills that pin nothing (`NO PIN`). |
+| `--all` | Also show skills that pin nothing (`NO PIN`) and skills built into Claude Code (`BUILT-IN`). |
 | `--format FMT` | `text` (default), `markdown` or `json`. Markdown names each session file without its folders. |
 | `--fail-on-mismatch` | Exit 2 if any run is `NOT APPLIED` or `PARTIAL`, and exit 1 if a transcript with skill runs could not be fully read. |
 | `--version` | Print `skill-receipts 1.0.0`. |
@@ -113,6 +113,7 @@ Exit codes: `0` success, `1` bad arguments, an unreadable file, a file that is n
 | `CANNOT VERIFY` | The skill pins only `effort`, and the transcript did not record effort. |
 | `SKILL NOT FOUND` | The transcript ran a skill whose `SKILL.md` is not on disk now. |
 | `NO PIN` | The `SKILL.md` pins neither `model` nor `effort`. Hidden unless you pass `--all`. |
+| `BUILT-IN` | A skill that ships inside Claude Code, such as `/update-config`. It has no `SKILL.md` you can pin. Hidden unless you pass `--all`. |
 
 The model and effort checks are shown on their own lines. The headline verdict is the worse of the two.
 

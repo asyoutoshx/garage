@@ -59,7 +59,7 @@ jobs:
           mkdir -p "$NEWHOME/.claude/skills"
           if command -v shasum >/dev/null; then (cd "$DIST" && shasum -a 256 -c skill-receipts-v1.0.0.zip.sha256); else (cd "$DIST" && sha256sum -c skill-receipts-v1.0.0.zip.sha256); fi
           unzip -q "$DIST/skill-receipts-v1.0.0.zip" -d "$NEWHOME/.claude/skills"
-          test "$(cd "$NEWHOME/.claude/skills/skill-receipts" && LC_ALL=C ls -A | tr '\n' ' ')" = "LICENSE README.md SKILL.md TEST-LOG.md skill_receipts.py "
+          test "$(cd "$NEWHOME/.claude/skills/skill-receipts" && LC_ALL=C ls -A | tr '\n' ' ')" = "LICENSE README.md SKILL.md skill_receipts.py "
           test -x "$NEWHOME/.claude/skills/skill-receipts/skill_receipts.py"
           SR="$NEWHOME/.claude/skills/skill-receipts/skill_receipts.py"
           test "$(env -i HOME="$NEWHOME" PATH=/usr/bin:/bin python3 -B "$SR" --version)" = "skill-receipts 1.0.0"

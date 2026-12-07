@@ -2,11 +2,11 @@
 
 Tools I build and test: skills, automations, small utilities, plugins, bots, templates, and bring-your-own-API-key AI tools. MIT licensed.
 
-Full write-ups, install steps, and test logs live at [asyoutosh.com/garage/](https://asyoutosh.com/garage/).
+Full write-ups and install steps live at [asyoutosh.com/garage/](https://asyoutosh.com/garage/).
 
 ## Structure
 
-Each item lives in its own subfolder under its category, with its own `README.md`, source files, and `tests/` (`TEST-PLAN.md` and `TEST-LOG.md`).
+Each item lives in its own subfolder under its category, with its own `README.md`, source files, and `tests/`.
 
 ```text
 skills/<name>/          # Agent skills
@@ -24,12 +24,10 @@ Standalone Mac apps and tools that ship their own signed releases live in separa
 
 - [Skill Receipts](skills/skill-receipts/): checks whether Claude Code actually served the `model` and `effort` pinned in each skill's `SKILL.md`.
 
-Every item enters this repository only after its test plan passes on a clean run and the dated test log is included.
-
 ## Safety & Testing
 
 - Nothing here is destructive by default. Each item's README documents what it reads, writes, or touches — and its limits.
-- Every item ships with a test plan and a dated test log from a clean-machine run.
+- Every item has automated tests that run in CI on macOS and Linux, and each release is installed and checked on a clean machine before it goes out.
 
 ## License
 

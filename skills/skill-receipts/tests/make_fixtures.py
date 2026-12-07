@@ -39,6 +39,7 @@ EXPECTED = [
     ("crlf-skill", "2026-12-06T12:00:01Z", "APPLIED"),           # CRLF, quotes, comments
     ("old-skill", "2026-12-06T17:00:01Z", "SKILL NOT FOUND"),    # slash run of a deleted skill
     ("fork-probe", "2026-12-06T18:00:02Z", "NO TURNS"),          # fork whose subagent file is gone
+    ("update-config", "2026-12-06T19:00:01Z", "BUILT-IN"),       # skill bundled with Claude Code, hidden without --all
 ]
 
 SKILLS = {
@@ -83,9 +84,10 @@ class Session:
             content += "\n<command-args>%s</command-args>" % args
         self._base("user", ts, promptId=prompt_id, message={"role": "user", "content": content})
 
-    def skill_body(self, ts, name, prompt_id="p1"):
+    def skill_body(self, ts, name, prompt_id="p1", base=None):
+        base = base or "/work/.claude/skills/%s" % name
         self._base("user", ts, promptId=prompt_id, isMeta=True, message={"role": "user", "content": [
-            {"type": "text", "text": "Base directory for this skill: /work/.claude/skills/%s\n\nBody %s" % (name, CANARIES[3])}]})
+            {"type": "text", "text": "Base directory for this skill: %s\n\nBody %s" % (base, CANARIES[3])}]})
 
     def reply(self, ts, model, mid, effort=None, text=None, tools=(), skill=None, split=False):
         content = []
@@ -280,6 +282,11 @@ def build(out):
     s.tool_result(day(6, 18, 2), "toolu_t12", {"success": True, "commandName": "fork-probe", "status": "forked",
                                                "agentId": "a12f0000000000009"}, prompt_id="p2")
     s.reply(day(6, 18, 3), SONNET, "t12-after")  # main thread, must not be counted for the fork
+    s.prompt(day(6, 19, 0), "next " + CANARIES[0], prompt_id="p3")
+    s.command(day(6, 19, 1), "update-config", prompt_id="p4")
+    s.skill_body(day(6, 19, 1), "update-config", prompt_id="p4",
+                 base="/tmp/claude-501/bundled-skills/%s/0a1b2c3d" % VERSION)
+    s.reply(day(6, 19, 2), SONNET, "t12-builtin")
     s.write(projects)
 
     # T11: headless stream-json (Skill tool) and a --debug-file log, outside the projects folder.

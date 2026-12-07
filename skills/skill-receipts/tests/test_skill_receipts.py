@@ -1,4 +1,4 @@
-"""Synthetic fixture tests for Skill Receipts (cases T01-T15 of TEST-PLAN.md).
+"""Synthetic fixture tests for Skill Receipts (cases T01-T15).
 
 Run from anywhere:  python3 -B -m unittest discover -s skills/skill-receipts/tests -v
 Every run builds its fixtures in a new temp folder; nothing outside it is touched.
@@ -276,6 +276,12 @@ class SkillReceiptsTest(unittest.TestCase):
 
         ghost = self.run_at("ghost-skill", "2026-12-06T10:00:02Z")
         self.assertEqual((ghost["verdict"], ghost["skill_file"]), ("SKILL NOT FOUND", None))
+        builtin = self.run_at("update-config", "2026-12-06T19:00:01Z")
+        self.assertEqual((builtin["verdict"], builtin["skill_file"]), ("BUILT-IN", None))
+        text = self.cli("--claude-dir", self.p["claude"], "--all", "--skill", "update-config").stdout
+        self.assertIn("skill file:  built into Claude Code", text)
+        self.assertIn("declared:    none (built into Claude Code)", text)
+        self.assertNotIn("update-config", self.cli("--claude-dir", self.p["claude"]).stdout)
         self.assertEqual(self.run_at("crlf-skill", "2026-12-06T12:00:01Z")["declared"],
                          {"model": "haiku", "model_from": None, "effort": "low", "context": None, "agent": None})
         s3 = fx.Session(self.p["cwd"], "d4000000-0000-4000-8000-000000000002")
@@ -296,7 +302,7 @@ class SkillReceiptsTest(unittest.TestCase):
         proc = self.cli("--claude-dir", self.p["claude"], "--format", "json")
         data = json.loads(proc.stdout)
         self.assertEqual(sorted(data), ["hidden_unpinned", "runs", "summary", "tool", "version", "warnings"])
-        self.assertEqual((data["tool"], data["version"], data["hidden_unpinned"]), ("skill-receipts", "1.0.0", 1))
+        self.assertEqual((data["tool"], data["version"], data["hidden_unpinned"]), ("skill-receipts", "1.0.0", 2))
         self.assertEqual(sorted(data["runs"][0]), sorted([
             "skill", "time", "source", "claude_code_version", "invoked_via", "forked", "agent", "skill_file",
             "declared", "turns", "served", "model_check", "effort_check", "workaround", "verdict"]))
@@ -309,7 +315,7 @@ class SkillReceiptsTest(unittest.TestCase):
 
         def skills(*args):
             return [(r["skill"], r["time"]) for r in self.json_runs("--claude-dir", self.p["claude"], *args)]
-        pinned = [(s, t) for s, t, v in fx.EXPECTED if v != "NO PIN"]
+        pinned = [(s, t) for s, t, v in fx.EXPECTED if v not in ("NO PIN", "BUILT-IN")]
         self.assertEqual(skills(), pinned)
         self.assertEqual(skills("--last"), pinned[-1:])
         self.assertEqual(skills("--last", "2"), pinned[-2:])

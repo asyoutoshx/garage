@@ -24,6 +24,7 @@ NOT_APPLIED = "NOT APPLIED"
 PARTIAL = "PARTIAL"
 NO_PIN = "NO PIN"
 NOT_FOUND = "SKILL NOT FOUND"
+BUILT_IN = "BUILT-IN"
 NO_TURNS = "NO TURNS"
 CANNOT_VERIFY = "CANNOT VERIFY"
 MISMATCH = (NOT_APPLIED, PARTIAL)
@@ -37,6 +38,8 @@ SAFE_VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 COMMAND_TAG = re.compile(r"<command-name>\s*/?([^<\s]+)\s*</command-name>")
 SLASH_TEXT = re.compile(r"^/([A-Za-z0-9][A-Za-z0-9_.:-]*)(?:\s|$)")
 SKILL_BODY_MARK = "Base directory for this skill"
+# Skills that ship inside Claude Code load from a bundled-skills folder and have no SKILL.md to pin.
+BUNDLED_DIR = re.compile(r"[/\\]bundled-skills[/\\]")
 
 DBG_LINE = re.compile(r"^(\d{4}-\d\d-\d\dT[\d:.]+Z) \[[A-Za-z:]+\] (.*)$")
 DBG_SKILL = re.compile(r"SkillTool returning \d+ newMessages for skill (\S+)")
@@ -312,6 +315,7 @@ class Run:
         self.agent_id = None
         self.tool_use_id = None
         self.confirmed = via == "skill-tool"
+        self.builtin = False
 
     def add_turn(self, mid, model, effort):
         if mid in self.skip_ids:
@@ -444,6 +448,7 @@ def parse_transcript(path, warnings, index):
         if obj.get("isMeta") or obj.get("isCompactSummary"):
             if current is not None and text.startswith(SKILL_BODY_MARK):
                 current.confirmed = True
+                current.builtin = bool(BUNDLED_DIR.search(text.split("\n", 1)[0]))
             continue
         name = None
         tag = COMMAND_TAG.search(text)
@@ -641,7 +646,7 @@ def evaluate(run, index):
         else:
             receipt["effort_check"] = {"verdict": CANNOT_VERIFY, "matched": 0, "of": 0, "recorded": {}}
     if not path:
-        verdict = NOT_FOUND
+        verdict = BUILT_IN if run.builtin else NOT_FOUND
     elif not declared_model and not declared_effort:
         verdict = NO_PIN
     elif not turns:
@@ -673,6 +678,8 @@ def via_label(r):
 
 
 def declared_label(r):
+    if r["verdict"] == BUILT_IN:
+        return "none (built into Claude Code)"
     if not r["skill_file"]:
         return "unknown (SKILL.md not found)"
     d = r["declared"]
@@ -702,10 +709,10 @@ def check_label(check, unit, declared):
 
 def summary_line(receipts, hidden):
     counts = Counter(r["verdict"] for r in receipts)
-    order = [APPLIED, NOT_APPLIED, PARTIAL, NO_TURNS, CANNOT_VERIFY, NOT_FOUND, NO_PIN]
+    order = [APPLIED, NOT_APPLIED, PARTIAL, NO_TURNS, CANNOT_VERIFY, NOT_FOUND, NO_PIN, BUILT_IN]
     text = ", ".join("%d %s" % (counts[v], v) for v in order if counts[v]) or "no skill runs found"
     if hidden:
-        text += " (%d unpinned run%s hidden; add --all to show)" % (hidden, "" if hidden == 1 else "s")
+        text += " (%d unpinned or built-in run%s hidden; add --all to show)" % (hidden, "" if hidden == 1 else "s")
     return text
 
 
@@ -716,7 +723,8 @@ def render_text(receipts, hidden, scanned):
         rows = [("time", (r["time"] or "unknown").replace("T", " ").replace("Z", " UTC")),
                 ("source", r["source"] + (" (Claude Code %s)" % r["claude_code_version"] if r["claude_code_version"] else "")),
                 ("invoked via", via_label(r)),
-                ("skill file", r["skill_file"] or "not found on disk"),
+                ("skill file", r["skill_file"] or ("built into Claude Code" if r["verdict"] == BUILT_IN
+                                                   else "not found on disk")),
                 ("declared", declared_label(r)),
                 ("served", served_label(r)),
                 ("model", check_label(r["model_check"], "turns on", r["declared"]["model"])),
@@ -777,8 +785,9 @@ def build_parser():
     p.add_argument("--last", metavar="N", nargs="?", const=1, type=int, help="only the N most recent runs (default 1)")
     p.add_argument("--since", metavar="SPEC", help="only runs since 24h, 7d, 30m, 2w or a date (2026-12-01)")
     p.add_argument("--skill", metavar="NAME", help="only this skill (exact name, or the part after plugin:)")
-    p.add_argument("--all", action="store_true", help="also show skills with no model or effort pin")
-    p.add_argument("--format", choices=("text", "markdown", "json"), default="text")
+    p.add_argument("--all", action="store_true", help="also show skills with no model or effort pin, and built-in skills")
+    p.add_argument("--format", choices=("text", "markdown", "json"), default="text",
+                   help="output format: text (default), markdown or json")
     p.add_argument("--fail-on-mismatch", action="store_true",
                    help="exit 2 when any pinned run is NOT APPLIED or PARTIAL")
     p.add_argument("--version", action="version", version="skill-receipts " + VERSION)
@@ -913,7 +922,7 @@ def run_cli(argv=None):
         if since and run.ts is not None and run.ts < since:
             continue  # a run without a timestamp (headless output) is kept, with a warning below
         receipt = evaluate(run, index)
-        if receipt["verdict"] == NO_PIN and not args.all:
+        if receipt["verdict"] in (NO_PIN, BUILT_IN) and not args.all:
             hidden += 1
             continue
         receipts.append((run.ts or datetime.min.replace(tzinfo=timezone.utc), receipt))

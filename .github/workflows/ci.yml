@@ -49,20 +49,20 @@ jobs:
         run: |
           python3 -B tools/build_release.py --out "$RUNNER_TEMP/build-a"
           python3 -B tools/build_release.py --out "$RUNNER_TEMP/build-b"
-          cmp "$RUNNER_TEMP/build-a/skill-receipts-v1.0.0.zip" "$RUNNER_TEMP/build-b/skill-receipts-v1.0.0.zip"
-          cat "$RUNNER_TEMP/build-a/skill-receipts-v1.0.0.zip.sha256"
+          cmp "$RUNNER_TEMP/build-a/skill-receipts-v1.0.1.zip" "$RUNNER_TEMP/build-b/skill-receipts-v1.0.1.zip"
+          cat "$RUNNER_TEMP/build-a/skill-receipts-v1.0.1.zip.sha256"
           mkdir -p "$RUNNER_TEMP/dist" && cp "$RUNNER_TEMP"/build-a/* "$RUNNER_TEMP/dist/"
       - name: Clean install from the fresh zip
         run: |
           set -eu
           DIST="$RUNNER_TEMP/dist"; NEWHOME="$RUNNER_TEMP/clean-home"; FX="$RUNNER_TEMP/fixtures"
           mkdir -p "$NEWHOME/.claude/skills"
-          if command -v shasum >/dev/null; then (cd "$DIST" && shasum -a 256 -c skill-receipts-v1.0.0.zip.sha256); else (cd "$DIST" && sha256sum -c skill-receipts-v1.0.0.zip.sha256); fi
-          unzip -q "$DIST/skill-receipts-v1.0.0.zip" -d "$NEWHOME/.claude/skills"
+          if command -v shasum >/dev/null; then (cd "$DIST" && shasum -a 256 -c skill-receipts-v1.0.1.zip.sha256); else (cd "$DIST" && sha256sum -c skill-receipts-v1.0.1.zip.sha256); fi
+          unzip -q "$DIST/skill-receipts-v1.0.1.zip" -d "$NEWHOME/.claude/skills"
           test "$(cd "$NEWHOME/.claude/skills/skill-receipts" && LC_ALL=C ls -A | tr '\n' ' ')" = "LICENSE README.md SKILL.md skill_receipts.py "
           test -x "$NEWHOME/.claude/skills/skill-receipts/skill_receipts.py"
           SR="$NEWHOME/.claude/skills/skill-receipts/skill_receipts.py"
-          test "$(env -i HOME="$NEWHOME" PATH=/usr/bin:/bin python3 -B "$SR" --version)" = "skill-receipts 1.0.0"
+          test "$(env -i HOME="$NEWHOME" PATH=/usr/bin:/bin python3 -B "$SR" --version)" = "skill-receipts 1.0.1"
           env -i HOME="$NEWHOME" PATH=/usr/bin:/bin python3 -B "$SR" --help > /dev/null
           python3 -B skills/skill-receipts/tests/make_fixtures.py "$FX" > /dev/null
           env -i HOME="$NEWHOME" PATH=/usr/bin:/bin python3 -B "$SR" --claude-dir "$FX/claude" --all --format json > "$RUNNER_TEMP/runs.json"
@@ -83,5 +83,5 @@ jobs:
         with:
           path: zips
       - run: |
-          cat zips/*/skill-receipts-v1.0.0.zip.sha256
-          cmp zips/skill-receipts-zip-ubuntu-latest/skill-receipts-v1.0.0.zip zips/skill-receipts-zip-macos-latest/skill-receipts-v1.0.0.zip
+          cat zips/*/skill-receipts-v1.0.1.zip.sha256
+          cmp zips/skill-receipts-zip-ubuntu-latest/skill-receipts-v1.0.1.zip zips/skill-receipts-zip-macos-latest/skill-receipts-v1.0.1.zip

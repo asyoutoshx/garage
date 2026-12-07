@@ -11,7 +11,7 @@ on:
       tag:
         description: Release tag to check
         required: true
-        default: skill-receipts-v1.0.0
+        default: skill-receipts-v1.0.1
 
 permissions:
   contents: read

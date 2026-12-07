@@ -1,0 +1,74 @@
+name: skill-receipts release check
+
+# Installs the published release asset on fresh runners, exactly as the README
+# says, and checks exact verdicts. No checkout of the source for the install.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to check
+        required: true
+        default: skill-receipts-v1.0.0
+
+permissions:
+  contents: read
+
+jobs:
+  install-from-release:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'skill-receipts-v')
+    name: install from release (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      REPO: asyoutoshx/garage
+    steps:
+      - name: Download the release asset and checksum
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/download" && cd "$RUNNER_TEMP/download"
+          curl -fsSLO "https://github.com/$REPO/releases/download/$TAG/$TAG.zip"
+          curl -fsSLO "https://github.com/$REPO/releases/download/$TAG/$TAG.zip.sha256"
+          if command -v shasum >/dev/null; then shasum -a 256 -c "$TAG.zip.sha256"; else sha256sum -c "$TAG.zip.sha256"; fi
+      - name: Unzip into a brand-new HOME
+        run: |
+          set -eu
+          NEWHOME="$RUNNER_TEMP/new-home"
+          mkdir -p "$NEWHOME/.claude/skills"
+          unzip -q "$RUNNER_TEMP/download/$TAG.zip" -d "$NEWHOME/.claude/skills"
+          test "$(cd "$NEWHOME/.claude/skills/skill-receipts" && LC_ALL=C ls -A | tr '\n' ' ')" = "LICENSE README.md SKILL.md TEST-LOG.md skill_receipts.py "
+          test -x "$NEWHOME/.claude/skills/skill-receipts/skill_receipts.py"
+          echo "NEWHOME=$NEWHOME" >> "$GITHUB_ENV"
+          echo "SR=$NEWHOME/.claude/skills/skill-receipts/skill_receipts.py" >> "$GITHUB_ENV"
+      - name: Version and help
+        run: |
+          set -eu
+          want="skill-receipts ${TAG#skill-receipts-v}"
+          got="$(env -i HOME="$NEWHOME" PATH=/usr/bin:/bin /usr/bin/python3 -B "$SR" --version)"
+          echo "$got"
+          test "$got" = "$want"
+          env -i HOME="$NEWHOME" PATH=/usr/bin:/bin /usr/bin/python3 -B "$SR" --help > /dev/null
+      - name: Exact verdicts on synthetic fixtures from the tagged source
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/tools"
+          curl -fsSL "https://raw.githubusercontent.com/$REPO/$TAG/utilities/skill-receipts/tests/make_fixtures.py" -o "$RUNNER_TEMP/tools/make_fixtures.py"
+          /usr/bin/python3 -B "$RUNNER_TEMP/tools/make_fixtures.py" "$RUNNER_TEMP/fixtures" > /dev/null
+          env -i HOME="$NEWHOME" PATH=/usr/bin:/bin /usr/bin/python3 -B "$SR" --claude-dir "$RUNNER_TEMP/fixtures/claude" --all --format json > "$RUNNER_TEMP/runs.json"
+          /usr/bin/python3 -B "$RUNNER_TEMP/tools/make_fixtures.py" --check "$RUNNER_TEMP/runs.json"
+          set +e
+          env -i HOME="$NEWHOME" PATH=/usr/bin:/bin /usr/bin/python3 -B "$SR" --claude-dir "$RUNNER_TEMP/fixtures/claude" --fail-on-mismatch > /dev/null
+          code=$?
+          set -e
+          test "$code" = 2
+      - name: Installed files unchanged
+        run: |
+          cd "$NEWHOME/.claude/skills/skill-receipts"
+          if command -v shasum >/dev/null; then shasum -a 256 *; else sha256sum *; fi
+          test -z "$(find . -name '__pycache__' -o -name '*.pyc')"

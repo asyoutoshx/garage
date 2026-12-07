@@ -22,7 +22,9 @@ Standalone Mac apps and tools that ship their own signed releases live in separa
 
 ## Catalog
 
-Nothing is listed yet. Every item enters this repository only after its test plan passes on a clean run and the dated test log is included.
+- [Skill Receipts](utilities/skill-receipts/): checks whether Claude Code actually served the `model` and `effort` pinned in each skill's `SKILL.md`.
+
+Every item enters this repository only after its test plan passes on a clean run and the dated test log is included.
 
 ## Safety & Testing
 

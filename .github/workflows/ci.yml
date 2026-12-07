@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  skill-receipts-tests:
+    name: skill-receipts tests (${{ matrix.os }}, ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # setup-python has no 3.9 build for Ubuntu 26.04 (ubuntu-latest), so 3.9 runs on 24.04.
+          - { os: ubuntu-24.04, python: "3.9" }
+          - { os: ubuntu-latest, python: "3.12" }
+          # Apple's /usr/bin/python3 (3.9). setup-python 3.9 on arm64 macOS stops at 3.9.13.
+          - { os: macos-latest, python: system }
+          - { os: macos-latest, python: "3.12" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: matrix.python != 'system'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Pick interpreter
+        run: |
+          if [ "${{ matrix.python }}" = system ]; then echo "PY=/usr/bin/python3" >> "$GITHUB_ENV"; else echo "PY=python3" >> "$GITHUB_ENV"; fi
+      - name: Unit suite
+        run: |
+          "$PY" --version
+          "$PY" -B -m unittest discover -s utilities/skill-receipts/tests -v
+
+  skill-receipts-package:
+    name: skill-receipts package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the zip twice and compare
+        working-directory: utilities/skill-receipts
+        run: |
+          python3 -B tools/build_release.py --out "$RUNNER_TEMP/build-a"
+          python3 -B tools/build_release.py --out "$RUNNER_TEMP/build-b"
+          cmp "$RUNNER_TEMP/build-a/skill-receipts-v1.0.0.zip" "$RUNNER_TEMP/build-b/skill-receipts-v1.0.0.zip"
+          cat "$RUNNER_TEMP/build-a/skill-receipts-v1.0.0.zip.sha256"
+          mkdir -p "$RUNNER_TEMP/dist" && cp "$RUNNER_TEMP"/build-a/* "$RUNNER_TEMP/dist/"
+      - name: Clean install from the fresh zip
+        run: |
+          set -eu
+          DIST="$RUNNER_TEMP/dist"; NEWHOME="$RUNNER_TEMP/clean-home"; FX="$RUNNER_TEMP/fixtures"
+          mkdir -p "$NEWHOME/.claude/skills"
+          if command -v shasum >/dev/null; then (cd "$DIST" && shasum -a 256 -c skill-receipts-v1.0.0.zip.sha256); else (cd "$DIST" && sha256sum -c skill-receipts-v1.0.0.zip.sha256); fi
+          unzip -q "$DIST/skill-receipts-v1.0.0.zip" -d "$NEWHOME/.claude/skills"
+          test "$(cd "$NEWHOME/.claude/skills/skill-receipts" && LC_ALL=C ls -A | tr '\n' ' ')" = "LICENSE README.md SKILL.md TEST-LOG.md skill_receipts.py "
+          test -x "$NEWHOME/.claude/skills/skill-receipts/skill_receipts.py"
+          SR="$NEWHOME/.claude/skills/skill-receipts/skill_receipts.py"
+          test "$(env -i HOME="$NEWHOME" PATH=/usr/bin:/bin python3 -B "$SR" --version)" = "skill-receipts 1.0.0"
+          env -i HOME="$NEWHOME" PATH=/usr/bin:/bin python3 -B "$SR" --help > /dev/null
+          python3 -B utilities/skill-receipts/tests/make_fixtures.py "$FX" > /dev/null
+          env -i HOME="$NEWHOME" PATH=/usr/bin:/bin python3 -B "$SR" --claude-dir "$FX/claude" --all --format json > "$RUNNER_TEMP/runs.json"
+          python3 -B utilities/skill-receipts/tests/make_fixtures.py --check "$RUNNER_TEMP/runs.json"
+          set +e; env -i HOME="$NEWHOME" PATH=/usr/bin:/bin python3 -B "$SR" --claude-dir "$FX/claude" --fail-on-mismatch > /dev/null; code=$?; set -e
+          test "$code" = 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: skill-receipts-zip-${{ matrix.os }}
+          path: ${{ runner.temp }}/dist/
+
+  skill-receipts-same-zip-everywhere:
+    name: skill-receipts zip identical on Linux and macOS
+    needs: skill-receipts-package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: zips
+      - run: |
+          cat zips/*/skill-receipts-v1.0.0.zip.sha256
+          cmp zips/skill-receipts-zip-ubuntu-latest/skill-receipts-v1.0.0.zip zips/skill-receipts-zip-macos-latest/skill-receipts-v1.0.0.zip

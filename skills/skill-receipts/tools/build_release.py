@@ -26,7 +26,6 @@ FILES = {  # name in zip -> (source path, mode)
     "LICENSE": (os.path.join(REPO, "LICENSE"), 0o644),
     "README.md": (os.path.join(ITEM, "README.md"), 0o644),
     "SKILL.md": (os.path.join(ITEM, "SKILL.md"), 0o644),
-    "TEST-LOG.md": (os.path.join(ITEM, "TEST-LOG.md"), 0o644),
     "skill_receipts.py": (os.path.join(ITEM, "skill_receipts.py"), 0o755),
 }
 STAMP = (1980, 1, 1, 0, 0, 0)

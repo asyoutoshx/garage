@@ -42,7 +42,7 @@ jobs:
           NEWHOME="$RUNNER_TEMP/new-home"
           mkdir -p "$NEWHOME/.claude/skills"
           unzip -q "$RUNNER_TEMP/download/$TAG.zip" -d "$NEWHOME/.claude/skills"
-          test "$(cd "$NEWHOME/.claude/skills/skill-receipts" && LC_ALL=C ls -A | tr '\n' ' ')" = "LICENSE README.md SKILL.md TEST-LOG.md skill_receipts.py "
+          test "$(cd "$NEWHOME/.claude/skills/skill-receipts" && LC_ALL=C ls -A | tr '\n' ' ')" = "LICENSE README.md SKILL.md skill_receipts.py "
           test -x "$NEWHOME/.claude/skills/skill-receipts/skill_receipts.py"
           echo "NEWHOME=$NEWHOME" >> "$GITHUB_ENV"
           echo "SR=$NEWHOME/.claude/skills/skill-receipts/skill_receipts.py" >> "$GITHUB_ENV"

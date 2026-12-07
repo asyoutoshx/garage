@@ -1,4 +1,4 @@
-"""Synthetic fixture tests for Skill Receipts (cases T01-T15 of TEST-PLAN.md).
+"""Synthetic fixture tests for Skill Receipts (cases T01-T15).
 
 Run from anywhere:  python3 -B -m unittest discover -s skills/skill-receipts/tests -v
 Every run builds its fixtures in a new temp folder; nothing outside it is touched.

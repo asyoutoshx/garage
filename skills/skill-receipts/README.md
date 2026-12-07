@@ -137,15 +137,17 @@ The model and effort checks are shown on their own lines. The headline verdict i
 - It covers local Claude Code transcripts and debug logs only. It does not watch live traffic or change Claude Code.
 - Pins are read from each `SKILL.md` as it is now. If you edited a skill after running it, the receipt compares against the new pins.
 - The transcript format is internal to Claude Code and can change. If assistant records lose their model field, or a session file has no records Skill Receipts can read, it warns; a file you pass by name with no transcript records exits `1`, and so does any unreadable skill run under `--fail-on-mismatch`, instead of a clean pass.
-- I tested against Claude Code 2.1.337 on macOS. Each release gets a fresh check; see [TEST-LOG.md](TEST-LOG.md).
+- I tested against Claude Code 2.1.337 on macOS.
 
 ## Tests
+
+The test suite lives in the [repository](https://github.com/asyoutoshx/garage/tree/main/skills/skill-receipts). From a clone, run:
 
 ```bash
 python3 -B -m unittest discover -s skills/skill-receipts/tests -v
 ```
 
-The suite builds synthetic transcripts that mirror what Claude Code 2.1.337 writes, then checks every verdict, filter, format and exit code, plants canary strings to prove nothing private is printed, and hashes the fixtures to prove nothing is written. [TEST-LOG.md](TEST-LOG.md) has the dated results, including real Claude Code runs.
+The suite builds synthetic transcripts that mirror what Claude Code 2.1.337 writes, then checks every verdict, filter, format and exit code, plants canary strings to prove nothing private is printed, and hashes the fixtures to prove nothing is written.
 
 ## License
 

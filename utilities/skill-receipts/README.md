@@ -1,156 +1,152 @@
 # Skill Receipts
 
-I built Skill Receipts to verify whether Claude Code actually served the `model:` and `effort:` pins declared in your `SKILL.md` frontmatter.
+A `SKILL.md` can pin a model and an effort level:
 
-It reads your local Claude Code session transcripts and debug logs, matches each skill invocation to its `SKILL.md` declaration, and prints an exact receipt of what was requested versus which model actually answered each turn.
+```yaml
+model: haiku
+effort: low
+```
 
-## When to use it
+Skill Receipts tells you whether Claude Code actually served those pins. It reads your local Claude Code transcripts and prints a receipt for each skill run: how the skill was started, what its `SKILL.md` asked for, and which model answered every turn.
 
-1. **Catch silent quota and cost burn** — You pin `model: haiku` on routine skills (commit messages, formatting, log summaries) while running Opus or Sonnet in your main session. When Claude auto-invokes a skill through the `Skill` tool, it can display "Loaded skill" while still serving every turn on Opus or Sonnet, burning 5x–15x your 5-hour quota or API spend. Run `skill_receipts.py` after a session to flag every mismatch and see the workaround (`context: fork` with a pinned agent, or invoking `/skill-name` directly).
-2. **Catch silent quality drops on pinned review skills** — You code on Sonnet or Haiku for speed and pin `model: opus` and `effort: high` on a `security-review` or `migration-audit` skill. Before trusting a high-stakes review, run `python3 skill_receipts.py --last` to confirm Opus actually served those turns instead of falling back to your cheaper session model.
-3. **Post-update regression check** — After updating Claude Code or installing a new skill that declares `model:`, run `python3 skill_receipts.py --since 7d` (or check a headless `claude -p ... --output-format stream-json --verbose` transcript with `--fail-on-mismatch`) to verify in a second whether frontmatter pins take effect on your current version.
-4. **Zero-PII bug report receipts** — Run `python3 skill_receipts.py --format markdown` to copy a clean, redacted receipt (skill name, Claude Code version, invocation path, declared pin, served models, turn counts — zero prompt text) directly into a GitHub issue or team thread instead of writing `jq` queries by hand.
+I built it after finding that the same skill gives different answers depending on how it starts. On Claude Code 2.1.337, a `/model-probe` slash command was served by Haiku as pinned. When Claude started the same skill through the Skill tool, every reply came from the Sonnet session model, even though the transcript said the skill had loaded with Haiku. The Claude Code docs say so too: the `model` field applies when you run the skill as `/name`, and when Claude runs the skill, the session keeps its model.
 
-## Worked examples
+## What it is for
 
-### Default terminal output (`text`)
+- **Cost.** You pin `model: haiku` on routine skills while your session runs on Opus or Sonnet. Skill Receipts shows which of those runs really used Haiku.
+- **Quality.** You pin `model: opus` and `effort: high` on a review skill while you code on a faster model. Check `--last` before you trust the review.
+- **After an update.** Run `--since 7d`, or check a headless run with `--fail-on-mismatch`, to see whether pins still work on your current Claude Code version.
+- **Bug reports.** `--format markdown` gives a paste-ready receipt with skill names, versions, pins, models and turn counts, and no prompt text.
+
+## Install
+
+You need Python 3.9 or newer (macOS ships `/usr/bin/python3`). Nothing else: no packages, no network.
+
+### Claude Code skill
+
+```bash
+mkdir -p ~/.claude/skills
+cd ~/.claude/skills
+curl -LO https://github.com/asyoutoshx/garage/releases/download/skill-receipts-v1.0.0/skill-receipts-v1.0.0.zip
+curl -LO https://github.com/asyoutoshx/garage/releases/download/skill-receipts-v1.0.0/skill-receipts-v1.0.0.zip.sha256
+shasum -a 256 -c skill-receipts-v1.0.0.zip.sha256
+unzip -o skill-receipts-v1.0.0.zip
+rm skill-receipts-v1.0.0.zip skill-receipts-v1.0.0.zip.sha256
+```
+
+This gives you `~/.claude/skills/skill-receipts/SKILL.md`. In Claude Code, type `/skill-receipts` (add flags after it, for example `/skill-receipts --since 7d`), or ask Claude to check your skill receipts. The skill runs the script and shows you its output. The skill pre-approves only its own script command, so that runs without a prompt.
+
+When Claude starts the skill on its own (instead of you typing `/skill-receipts`), Claude Code asks permission first (`Execute skill: skill-receipts`). Headless `claude -p` runs refuse unanswered prompts, so there you add `--allowedTools "Skill(skill-receipts)"`.
+
+On Linux, use `sha256sum -c` instead of `shasum -a 256 -c`.
+
+### Command line
+
+The same folder works as a plain command, from any directory:
+
+```bash
+python3 ~/.claude/skills/skill-receipts/skill_receipts.py --last
+```
+
+Or clone the repository and run `python3 garage/utilities/skill-receipts/skill_receipts.py`.
+
+## Example
 
 ```text
-$ python3 skill_receipts.py --since 24h
+$ python3 skill_receipts.py --last 2
 
-Skill Receipts — 2 pinned skill runs (scanned ~/.claude/projects)
+Skill Receipts 1.0.0: 2 skill runs (scanned 5 session files in ~/.claude/projects)
 
-1. model-probe  [NOT APPLIED]
-   time:        2026-12-07 14:18:04 UTC
-   session:     ~/.claude/projects/-Users-you-app/9c4a12e0.jsonl (Claude Code 2.1.287)
-   invoked via: Skill tool
+1. model-probe  [APPLIED]
+   time:        2026-12-07 14:33:09 UTC
+   source:      ~/.claude/projects/-Users-you-probe/0f3c9a2e-1111-4a2b-9c3d-5e6f7a8b9c0d.jsonl (Claude Code 2.1.337)
+   invoked via: slash command (/model-probe)
+   skill file:  ~/probe/.claude/skills/model-probe/SKILL.md
    declared:    model=haiku, effort=low
-   served:      claude-sonnet-5-5 (30/30 turns)
-   effort:      cannot verify (not recorded in transcript)
-   workaround:  Skill tool invocations can ignore frontmatter pins; invoke via /model-probe
-                or add `context: fork` with a pinned agent in SKILL.md.
+   served:      claude-haiku-5-5 (1/1 turns)
+   model:       APPLIED (1 of 1 turns on haiku)
+   effort:      APPLIED (1 of 1 recorded turns at low)
 
-2. security-review  [APPLIED]
-   time:        2026-12-07 15:02:19 UTC
-   session:     ~/.claude/projects/-Users-you-app/a18f04b1.jsonl (Claude Code 2.1.287)
-   invoked via: slash-command (/security-review)
-   declared:    model=opus, effort=high
-   served:      claude-opus-4-6 (4/4 turns)
-   effort:      cannot verify (not recorded in transcript)
+2. model-probe  [NOT APPLIED]
+   time:        2026-12-07 14:33:38 UTC
+   source:      ~/.claude/projects/-Users-you-probe/7b2d4e6f-2222-4c3d-8e9f-0a1b2c3d4e5f.jsonl (Claude Code 2.1.337)
+   invoked via: Skill tool
+   skill file:  ~/probe/.claude/skills/model-probe/SKILL.md
+   declared:    model=haiku, effort=low
+   served:      claude-sonnet-5-5 (1/1 turns)
+   model:       NOT APPLIED (0 of 1 turns on haiku)
+   effort:      APPLIED (1 of 1 recorded turns at low)
+   fix:         Claude Code keeps the session model when Claude calls a skill through the Skill tool. Run it as /model-probe, or add `context: fork` with a pinned agent to its SKILL.md.
 
 Summary: 1 APPLIED, 1 NOT APPLIED
 ```
 
-### Redacted Markdown receipt (`--format markdown`)
+Both fixes in that last line are tested: the same skill as `/model-probe` was served by Haiku, and a `context: fork` skill with an agent pinned to Haiku was served by Haiku even when Claude started it through the Skill tool.
 
-```bash
-python3 skill_receipts.py --last 1 --format markdown
-```
+## Options
 
-```markdown
-| Skill | Verdict | Invoked Via | Declared Pin | Served Models | Effort | Claude Code |
-| --- | --- | --- | --- | --- | --- | --- |
-| `model-probe` | **NOT APPLIED** | `Skill` tool | `model: haiku`, `effort: low` | `claude-sonnet-5-5` (30/30) | cannot verify | `2.1.287` |
-
-- **Source:** `~/.claude/projects/-Users-you-app/9c4a12e0.jsonl` (2026-12-07 14:18:04 UTC)
-- **Workaround:** Invoke via `/model-probe` directly, or add `context: fork` with a pinned agent.
-```
-
-### CI or headless regression check (`--fail-on-mismatch`)
-
-```bash
-claude -p "/model-probe summarize status" --output-format stream-json --verbose > run.jsonl
-python3 skill_receipts.py --transcript run.jsonl --fail-on-mismatch
-echo "exit code: $?"
-# exit code: 2  (mismatch detected)
-```
-
-## Quick start / Install
-
-Requires **Python 3.9+**. Uses the Python standard library only — zero `pip install` or external packages required.
-
-```bash
-git clone https://github.com/asyoutoshx/garage.git
-python3 garage/utilities/skill-receipts/skill_receipts.py --last 5
-```
-
-Or download `skill_receipts.py` directly and run it anywhere:
-
-```bash
-python3 skill_receipts.py --since 7d
-```
-
-### Optional: install as a Claude Code skill
-
-If you want to ask Claude Code to run Skill Receipts on request, copy this folder into your personal skills directory:
-
-```bash
-mkdir -p ~/.claude/skills/skill-receipts
-cp garage/utilities/skill-receipts/skill_receipts.py garage/utilities/skill-receipts/SKILL.md ~/.claude/skills/skill-receipts/
-```
-
-Then ask Claude Code to check your recent skill receipts (or run `/skill-receipts`). The included `SKILL.md` instructs Claude Code to execute the read-only script and summarize its output without reading raw transcript prompt text.
-
-## CLI reference
-
-```text
-python3 skill_receipts.py [options]
-```
-
-| Option | Description |
+| Option | What it does |
 | --- | --- |
-| `--claude-dir PATH` | Claude config directory (default: `~/.claude`). |
-| `--transcript PATH` | Inspect a specific session JSONL or headless `stream-json` file (repeatable). |
-| `--debug-file PATH` | Inspect a Claude Code `--debug-file` log to cross-check `SkillTool` and API timing lines (repeatable). |
-| `--skills-dir PATH` | Extra directory to scan for `SKILL.md` files (repeatable). |
-| `--project PATH` | Filter sessions to a specific project path. |
-| `--last [N]` | Show only the most recent `N` skill runs (defaults to `1` when passed bare). |
-| `--since SPEC` | Filter runs by age or date (e.g., `24h`, `7d`, `2026-12-01`). |
-| `--skill NAME` | Filter by skill name (exact name or suffix after `plugin:`). |
-| `--all` | Include unpinned skills (`NO PIN`), which are hidden by default. |
-| `--format FMT` | Output format: `text` (default), `markdown`, or `json`. |
-| `--fail-on-mismatch` | Exit with code `2` if any pinned skill is `NOT APPLIED` or `PARTIAL`. |
-| `--version` | Print version and exit. |
+| `--claude-dir PATH` | Claude config folder (default `~/.claude`). |
+| `--transcript PATH` | Check one session `.jsonl` or headless `--output-format stream-json --verbose` output. Repeatable. |
+| `--debug-file PATH` | Check a Claude Code `--debug-file` log. Repeatable. |
+| `--skills-dir PATH` | Extra folder to search for `SKILL.md`. Repeatable. |
+| `--project PATH` | Only sessions that started in `PATH` or below. |
+| `--last [N]` | Only the N most recent runs (1 if no number). |
+| `--since SPEC` | Only runs since `30m`, `24h`, `7d`, `2w`, or a date like `2026-12-01`. |
+| `--skill NAME` | Only this skill (exact name, or the part after `plugin:`). |
+| `--all` | Also show skills that pin nothing (`NO PIN`). |
+| `--format FMT` | `text` (default), `markdown` or `json`. |
+| `--fail-on-mismatch` | Exit 2 if any run is `NOT APPLIED` or `PARTIAL`. |
+| `--version` | Print `skill-receipts 1.0.0`. |
 
-### Skill discovery & matching rules
+Exit codes: `0` success, `1` bad arguments, an unreadable file, or a file that is not a Claude Code transcript or debug log, `2` a mismatch with `--fail-on-mismatch`.
 
-- **Where `SKILL.md` is scanned:** `<claude-dir>/skills/**/SKILL.md`, `<project>/.claude/skills/**/SKILL.md`, `<project>/.agents/skills/**/SKILL.md`, `<claude-dir>/plugins/**/SKILL.md`, plus any `--skills-dir` paths.
-- **Turn attribution:** Tracks slash-command invocations (`/skill-name`), model-invoked `Skill` tool calls (including `plugin:skill-name`), and `context: fork` runs (`subagents/*.jsonl`). Attributes every assistant turn until the next genuine human user turn (ignoring `tool_result` wrapper records) or session end.
-- **Model matching:** Short family aliases (`haiku`, `sonnet`, `opus`, `fable`) match any served model ID containing that family token. Exact dated model IDs (e.g., `claude-haiku-4-5-20251001`) require an exact case-insensitive match so version mismatches are flagged explicitly.
-- **Effort matching:** Checked only when an explicit effort field exists in the transcript or forked subagent record; otherwise reported as `cannot verify (not recorded in transcript)`.
-
-### Verdicts
+## Verdicts
 
 | Verdict | Meaning |
 | --- | --- |
-| `APPLIED` | 100% of assistant turns in the skill window matched the declared `model:` pin. |
-| `NOT APPLIED` | 0% of assistant turns matched (shows served model IDs and workaround hint when triggered via `Skill` tool). |
-| `PARTIAL` | Mixed models inside the same skill window (shows exact `X/Y` breakdown per model). |
-| `NO PIN` | Skill ran, but its `SKILL.md` declares neither `model:` nor `effort:` (shown only with `--all`). |
-| `SKILL NOT FOUND` | Transcript invoked a skill whose `SKILL.md` could not be found on disk. |
-| `NO TURNS` | Skill was invoked, with zero assistant turns recorded afterwards (e.g., interrupted run). |
+| `APPLIED` | Every reply in the skill run matched the pins. |
+| `NOT APPLIED` | No reply matched a pin. |
+| `PARTIAL` | Some replies matched and some did not; the receipt shows `X of Y`. |
+| `NO TURNS` | The skill started but no reply was recorded (for example an interrupted run). |
+| `CANNOT VERIFY` | The skill pins only `effort`, and the transcript did not record effort. |
+| `SKILL NOT FOUND` | The transcript ran a skill whose `SKILL.md` is not on disk now. |
+| `NO PIN` | The `SKILL.md` pins neither `model` nor `effort`. Hidden unless you pass `--all`. |
 
-### Exit codes
+The model and effort checks are shown on their own lines. The headline verdict is the worse of the two.
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Success (and no mismatches if `--fail-on-mismatch` is set). |
-| `1` | Usage error, unreadable explicit path, or unrecognized transcript schema (when an explicit file has zero recognizable records). |
-| `2` | `--fail-on-mismatch` triggered by one or more `NOT APPLIED` or `PARTIAL` runs. |
+## How it decides
+
+- **Finding skills.** It reads frontmatter from `~/.claude/skills/**/SKILL.md`, `<project>/.claude/skills/**/SKILL.md` and `<project>/.agents/skills/**/SKILL.md` (for the session's folder and its parents), `~/.claude/plugins/**/SKILL.md`, and any `--skills-dir`. For a `context: fork` skill without its own `model`, the pinned model of its `agent` counts.
+- **Finding runs.** A `/name` slash command, a `Skill` tool call (including `plugin:name`), and `context: fork` runs, which are matched to their file under `subagents/`.
+- **Which replies count.** Every assistant reply from the moment the skill starts until your next real message. Tool results do not end a run. One reply split over several transcript lines counts once. For a forked skill only the subagent's replies count.
+- **Matching models.** `haiku`, `sonnet`, `opus` and `fable` match any model ID of that family. A full ID such as `claude-haiku-4-5-20251001` must match exactly, so a different dated version is flagged. `inherit` is not a pin.
+- **Effort.** Compared only where the transcript records an effort level for a reply. Claude Code 2.1.337 records it on each reply in session transcripts; headless stream output and debug logs do not, so there it says `cannot verify`. It never guesses.
+- **Headless runs.** Headless output does not name a slash command given as the prompt, so for a `stream-json` file Skill Receipts reads the matching saved session from `~/.claude/projects` when it exists. Forked subagent replies appear in headless output only with `--forward-subagent-text`.
+- **Debug logs.** Only Skill tool runs appear in a debug log (`SkillTool returning ... for skill`, `SkillTool executing forked skill ...`); requests are counted from the `[API:timing] dispatching ... model=` lines of the main conversation or the forked agent. Slash commands are not logged there.
+
+## What it reads, and what it never does
+
+- It only reads. It never creates, changes or deletes a file, and makes no network calls. My tests hash every fixture file and the whole test home folder before and after every option combination.
+- One note on Apple's `/usr/bin/python3`: the interpreter itself caches 16 of its own startup modules in `~/Library/Caches/com.apple.python` the first time it runs (`python3 -c pass` does the same). Skill Receipts adds nothing to that. Run `python3 -B` if you want even that off.
+- It prints only skill names, timestamps, how a skill started, the Claude Code version, the declared pins, model IDs and turn counts. It never prints prompts, replies, file contents or tool inputs. Paths in your home folder are shortened to `~`.
+
+## Limits
+
+- It covers local Claude Code transcripts and debug logs only. It does not watch live traffic or change Claude Code.
+- Pins are read from each `SKILL.md` as it is now. If you edited a skill after running it, the receipt compares against the new pins.
+- The transcript format is internal to Claude Code and can change. If assistant records lose their model field, or a file you pass has no transcript records at all, Skill Receipts warns or exits `1` instead of reporting a clean run.
+- I tested against Claude Code 2.1.337 on macOS. Each release gets a fresh check; see [TEST-LOG.md](TEST-LOG.md).
 
 ## Tests
 
-Automated synthetic fixture tests covering attribution, exact vs. alias matching, tool-call continuity, zero-PII canary leakage, read-only immutability, malformed log handling, and exit codes live in [`tests/`](tests/).
+```bash
+python3 -B -m unittest discover -s utilities/skill-receipts/tests -v
+```
 
-Real-run verification logs against live Claude Code transcripts (including a 4-way probe comparing slash commands, `Skill` tool invocations, headless `stream-json`, and `context: fork` runs against manual `jq` inspection) will be published in `tests/TEST-LOG.md` before release.
-
-## Safety & limits
-
-- **100% read-only and offline:** Never creates, modifies, or deletes any files on your machine, and makes zero network requests.
-- **Zero prompt or secret leakage:** Never prints user prompts, assistant replies, file contents, or arbitrary tool inputs — only skill names, timestamps, invocation paths, Claude Code versions (when present), declared pins, served model IDs, and turn counts, with home paths shortened to `~`.
-- **Effort checking is partial:** Claude Code does not log thinking or effort levels on every transcript turn. Wherever that field is absent, Skill Receipts reports `cannot verify` rather than guessing.
-- **Unofficial local log format:** Covers local Claude Code transcripts and debug logs only (it does not intercept live network traffic or patch Claude Code). If a future Claude Code update changes the internal JSONL schema, Skill Receipts emits an unrecognized-format warning instead of falsely reporting a clean run.
+The suite builds synthetic transcripts that mirror what Claude Code 2.1.337 writes, then checks every verdict, filter, format and exit code, plants canary strings to prove nothing private is printed, and hashes the fixtures to prove nothing is written. [TEST-LOG.md](TEST-LOG.md) has the dated results, including real Claude Code runs.
 
 ## License
 
-MIT.
+MIT. The license text ships as `LICENSE` in the release zip and sits at the top of the repository.

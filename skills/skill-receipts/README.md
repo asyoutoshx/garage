@@ -27,16 +27,16 @@ You need Python 3.9 or newer. Nothing else: no packages, no network. On a Mac, `
 ```bash
 mkdir -p ~/.claude/skills
 cd ~/.claude/skills
-curl -fLO https://github.com/asyoutoshx/garage/releases/download/skill-receipts-v1.0.0/skill-receipts-v1.0.0.zip
-curl -fLO https://github.com/asyoutoshx/garage/releases/download/skill-receipts-v1.0.0/skill-receipts-v1.0.0.zip.sha256
-shasum -a 256 -c skill-receipts-v1.0.0.zip.sha256
-unzip -o skill-receipts-v1.0.0.zip
-rm skill-receipts-v1.0.0.zip skill-receipts-v1.0.0.zip.sha256
+curl -fLO https://github.com/asyoutoshx/garage/releases/download/skill-receipts-v1.0.1/skill-receipts-v1.0.1.zip
+curl -fLO https://github.com/asyoutoshx/garage/releases/download/skill-receipts-v1.0.1/skill-receipts-v1.0.1.zip.sha256
+shasum -a 256 -c skill-receipts-v1.0.1.zip.sha256
+unzip -o skill-receipts-v1.0.1.zip
+rm skill-receipts-v1.0.1.zip skill-receipts-v1.0.1.zip.sha256
 ```
 
 This gives you `~/.claude/skills/skill-receipts/SKILL.md`. In Claude Code, type `/skill-receipts` (add flags after it, for example `/skill-receipts --since 7d`), or ask Claude to check your skill receipts. The skill runs the script and shows you its output. The skill pre-approves only its own script command, so that runs without a prompt.
 
-When Claude starts the skill on its own (instead of you typing `/skill-receipts`), Claude Code asks permission first (`Execute skill: skill-receipts`). Headless `claude -p` runs refuse unanswered prompts, so there you add `--allowedTools "Skill(skill-receipts)"`.
+When Claude starts the skill on its own (instead of you typing `/skill-receipts`), Claude Code asks permission first (`Execute skill: skill-receipts`), unless your permission mode approves it automatically, as auto mode does. Headless `claude -p` runs refuse unanswered prompts, so there you add `--allowedTools "Skill(skill-receipts)"`.
 
 On Linux, use `sha256sum -c` instead of `shasum -a 256 -c`, and install `unzip` first if your system does not have it (for example `sudo apt install unzip`).
 
@@ -55,7 +55,7 @@ Or clone the repository and run `python3 garage/skills/skill-receipts/skill_rece
 ```text
 $ python3 skill_receipts.py --last 2
 
-Skill Receipts 1.0.0: 2 skill runs (scanned 5 session files in ~/.claude/projects)
+Skill Receipts 1.0.1: 2 skill runs (scanned 5 session files in ~/.claude/projects)
 
 1. model-probe  [APPLIED]
    time:        2026-12-07 14:33:09 UTC
@@ -83,6 +83,8 @@ Summary: 1 APPLIED, 1 NOT APPLIED
 
 Both fixes in that last line are tested: the same skill as `/model-probe` was served by Haiku, and a `context: fork` skill with an agent pinned to Haiku was served by Haiku even when Claude started it through the Skill tool.
 
+Asking the model which model it is does not tell you. In my tests, Haiku answered "I'm Claude Opus 5.5", going by the model name in Claude Code's system prompt, and Claude Code showed `Loaded skill · claude-haiku-5-5` for a run that Opus answered. The model ID recorded on each reply in the transcript is what Skill Receipts reads.
+
 ## Options
 
 | Option | What it does |
@@ -98,7 +100,7 @@ Both fixes in that last line are tested: the same skill as `/model-probe` was se
 | `--all` | Also show skills that pin nothing (`NO PIN`) and skills built into Claude Code (`BUILT-IN`). |
 | `--format FMT` | `text` (default), `markdown` or `json`. Markdown names each session file without its folders. |
 | `--fail-on-mismatch` | Exit 2 if any run is `NOT APPLIED` or `PARTIAL`, and exit 1 if a transcript with skill runs could not be fully read. |
-| `--version` | Print `skill-receipts 1.0.0`. |
+| `--version` | Print `skill-receipts 1.0.1`. |
 
 Exit codes: `0` success, `1` bad arguments, an unreadable file, a file that is not a Claude Code transcript or debug log, or (with `--fail-on-mismatch`) a transcript that mentions skills but could not be fully read, `2` a mismatch with `--fail-on-mismatch`.
 

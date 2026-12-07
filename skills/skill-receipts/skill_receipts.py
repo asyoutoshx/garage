@@ -16,7 +16,7 @@ import re  # noqa: E402
 from collections import Counter  # noqa: E402
 from datetime import datetime, timedelta, timezone  # noqa: E402
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 FAMILIES = ("haiku", "sonnet", "opus", "fable")
 
 APPLIED = "APPLIED"

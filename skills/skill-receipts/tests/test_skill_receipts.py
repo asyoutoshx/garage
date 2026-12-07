@@ -302,7 +302,7 @@ class SkillReceiptsTest(unittest.TestCase):
         proc = self.cli("--claude-dir", self.p["claude"], "--format", "json")
         data = json.loads(proc.stdout)
         self.assertEqual(sorted(data), ["hidden_unpinned", "runs", "summary", "tool", "version", "warnings"])
-        self.assertEqual((data["tool"], data["version"], data["hidden_unpinned"]), ("skill-receipts", "1.0.0", 2))
+        self.assertEqual((data["tool"], data["version"], data["hidden_unpinned"]), ("skill-receipts", "1.0.1", 2))
         self.assertEqual(sorted(data["runs"][0]), sorted([
             "skill", "time", "source", "claude_code_version", "invoked_via", "forked", "agent", "skill_file",
             "declared", "turns", "served", "model_check", "effort_check", "workaround", "verdict"]))
@@ -350,7 +350,7 @@ class SkillReceiptsTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 1, bad)
             self.assertIn("error:", proc.stderr)
         version = self.cli("--version")
-        self.assertEqual((version.returncode, version.stdout.strip()), (0, "skill-receipts 1.0.0"))
+        self.assertEqual((version.returncode, version.stdout.strip()), (0, "skill-receipts 1.0.1"))
 
 
     # ------------------------------------------- review round regressions

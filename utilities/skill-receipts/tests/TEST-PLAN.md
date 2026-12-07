@@ -22,7 +22,7 @@ Each run builds synthetic Claude Code data in a new temp folder with `make_fixtu
 | T02 | The same skill started through the Skill tool, served by Sonnet for 30 of 30 replies: `NOT APPLIED`, with the fix line. |
 | T03 | `model: opus` through the Skill tool in a Sonnet session: `NOT APPLIED`. |
 | T04 | 2 Opus and 3 Sonnet replies: `PARTIAL`, `2 of 5`. |
-| T05 | A full dated model ID matches only itself; another dated Haiku ID is `NOT APPLIED`. |
+| T05 | A dated model ID matches only itself; another dated Haiku ID is `NOT APPLIED`. |
 | T06 | Read, Grep and Bash tool results between four replies stay inside one run. |
 | T07 | Your next message ends the run; later Sonnet replies are not counted. |
 | T08 | `myplugin:audit-check` finds its `SKILL.md` under `plugins/`, and `--skill audit-check` and `--skill myplugin:audit-check` both select it. |
@@ -31,7 +31,17 @@ Each run builds synthetic Claude Code data in a new temp folder with `make_fixtu
 | T11 | Headless `stream-json` output, its saved-session lookup for slash prompts, and `--debug-file` logs (background requests and new prompts excluded). |
 | T12 | Canary strings planted in prompts, replies, tool inputs, skill arguments and subagent text never appear in any output format. |
 | T13 | SHA-256 of every fixture file and the whole fake home, before and after 17 option combinations: identical. No `__pycache__` is written. |
-| T14 | Empty files, a truncated line mid-file, a non-transcript file (exit 1), records without a model field (warning), missing `SKILL.md`, CRLF and quoted frontmatter, no frontmatter, a missing `--claude-dir` (exit 1): no tracebacks. |
-| T15 | JSON keys, Markdown table with `~` paths, `--last`, `--last 2`, `--since` (date, `24h`, `7d`), `--skill`, `--all`, `--project`, and exit codes 0, 1 and 2. |
+| T14 | Empty files (warning), a truncated line mid-file, a non-transcript file (exit 1), records without a model field (warning), missing `SKILL.md`, CRLF and quoted frontmatter, no frontmatter, a missing `--claude-dir` (exit 1): no tracebacks. |
+| T15 | JSON keys, Markdown with session file names only, `--last`, `--last 2`, `--since` (date, `24h`, `7d`), `--skill`, `--all`, `--project`, and exit codes 0, 1 and 2. |
 | Rules | Model-family matching, exact-ID matching, `inherit`, and frontmatter parsing, tested directly. |
+| R01 | The workflows pin every action to a full commit of a release that runs on Node 24, and run Python 3.9 only on runners that `setup-python` builds it for. |
+| R02 | A Skill tool call that Claude Code refused (`is_error`) gives no receipt. |
+| R03 | A helper subagent (for example `Explore`) started inside a normal skill is not counted as the skill's replies. |
+| R04 | The default scan warns about files with skill marks but no readable records, records without a model field, and files with no records; `--fail-on-mismatch` then exits 1 instead of passing. |
+| R05 | With a fake `HOME`, the home part of an encoded project folder name never appears in any output; Markdown shows only the session file name. |
+| R06 | An undated ID pin (`claude-haiku-4-5`) matches its dated snapshots; a dated pin still rejects another date. |
+| R07 | Odd JSON types in every field of a small session (945 variants): no traceback. |
+| R08 | `--since` keeps headless runs that have no timestamp and says so. |
+| R09 | A plugin with several cached versions uses the newest (`1.3.0` over `1.2.0`, `1.10.0` over `1.9.0`, newest folder time otherwise). |
+| R10 | The README install notes: Command Line Tools on a fresh Mac, `unzip` on Linux, `curl -fLO`, and UTC dates for `--since`. |
 | T16 | Real Claude Code: a scratch `model-probe` skill (`model: haiku`, `effort: low`) run as a slash command, through the Skill tool, headless with `stream-json`, and as `context: fork` with a pinned agent. Receipts compared with a manual read of the same transcripts. |

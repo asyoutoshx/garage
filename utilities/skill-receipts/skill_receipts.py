@@ -57,10 +57,22 @@ class UsageError(Exception):
 
 # ---------------------------------------------------------------- helpers
 
+# Claude Code names each project folder after the session's working directory,
+# with every character other than a letter or digit turned into "-".
+ENCODED_HOME = re.sub(r"[^A-Za-z0-9]", "-", HOME) if HOME and HOME != "/" else None
+
+
 def short(path):
+    """Shorten the home folder to ~, also inside Claude Code's encoded project folder names."""
     path = str(path)
     if HOME and HOME != "/" and (path == HOME or path.startswith(HOME + os.sep)):
-        return "~" + path[len(HOME):]
+        path = "~" + path[len(HOME):]
+    if ENCODED_HOME:
+        parts = path.split(os.sep)
+        for i in range(1, len(parts)):
+            if parts[i - 1] == "projects":
+                parts[i] = re.sub(re.escape(ENCODED_HOME) + r"(?=-|$)", "~", parts[i])
+        path = os.sep.join(parts)
     return path
 
 
@@ -104,7 +116,10 @@ def parse_since(spec, now):
 def model_matches(declared, served):
     declared, served = declared.lower(), served.lower()
     if declared.startswith("claude-"):
-        return declared == served
+        # An undated ID (claude-haiku-4-5) is served as one of its dated snapshots
+        # (claude-haiku-4-5-20251001). A dated ID must match exactly.
+        return served == declared or (served.startswith(declared + "-") and
+                                       re.match(r"^\d{8}$", served[len(declared) + 1:]) is not None)
     family = pin_family(declared)
     return family is not None and family in served
 
@@ -205,7 +220,10 @@ class SkillIndex:
         if ":" in name:
             prefix, skill = name.rsplit(":", 1)
             parts = [p for p in prefix.split("/") if p]
-            for entry, path in self.plugins + self._project(cwd) + self.fixed:
+            cached = [path for entry, path in self.plugins if entry == skill and _has_segments(path, parts)]
+            if cached:
+                return _newest_version(cached, parts)
+            for entry, path in self._project(cwd) + self.fixed:
                 if entry == skill and _has_segments(path, parts):
                     return path
             return None
@@ -237,9 +255,42 @@ class SkillIndex:
 
 
 def _has_segments(path, parts):
+    return _segment_end(path, parts) is not None
+
+
+def _segment_end(path, parts):
+    """Index just past the last place `parts` occurs as whole path segments, or None."""
     segs = path.split(os.sep)
     n = len(parts)
-    return any(segs[i:i + n] == parts for i in range(len(segs) - n + 1))
+    found = [i + n for i in range(len(segs) - n + 1) if segs[i:i + n] == parts]
+    return found[-1] if found else None
+
+
+def _newest_version(paths, parts):
+    """Pick the SKILL.md from the newest cached plugin version.
+
+    The plugin cache keeps one folder per version (.../<plugin>/<version>/...).
+    Version folders are compared as numbers (1.10.0 > 1.9.0) when every one of
+    them is a version number, otherwise by the folder's modification time.
+    """
+    if len(paths) == 1:
+        return paths[0]
+    keyed = []
+    for path in paths:
+        segs = path.split(os.sep)
+        end = _segment_end(path, parts)
+        folder = os.sep.join(segs[:end + 1]) if end is not None and end < len(segs) - 1 else os.path.dirname(path)
+        name = os.path.basename(folder)
+        m = re.match(r"^v?(\d+(?:\.\d+)*)(-.*)?$", name)
+        number = (tuple(int(x) for x in m.group(1).split(".")), 0 if m.group(2) else 1) if m else None
+        try:
+            mtime = os.path.getmtime(folder)
+        except OSError:
+            mtime = 0.0
+        keyed.append((number, mtime, path))
+    if all(k[0] is not None for k in keyed):
+        return max(keyed, key=lambda k: (k[0], k[1]))[2]
+    return max(keyed, key=lambda k: k[1])[2]
 
 
 # ------------------------------------------------------------ transcripts
@@ -284,6 +335,14 @@ def read_jsonl(path, warnings):
                 yield number, obj
 
 
+def text_or_none(*values):
+    """The first value that is a non-empty string (JSON fields can hold any type)."""
+    for value in values:
+        if isinstance(value, str) and value:
+            return value
+    return None
+
+
 def message_text(content):
     if isinstance(content, str):
         return content
@@ -326,26 +385,29 @@ def parse_transcript(path, warnings, index):
             cwd = obj["cwd"]
         msg = obj["message"]
         parent_tool = obj.get("parent_tool_use_id")
-        if kind == "assistant" and parent_tool:  # forwarded subagent turn (stream-json)
+        prompt_id = text_or_none(obj.get("promptId"))
+        if kind == "assistant" and isinstance(parent_tool, str) and parent_tool:  # forwarded subagent turn
             model = safe_model(msg.get("model"))
             if model:
-                stream_fork.setdefault(parent_tool, {})[msg.get("id") or obj.get("uuid")] = [model, None]
+                mid = text_or_none(msg.get("id"), obj.get("uuid")) or id(obj)
+                stream_fork.setdefault(parent_tool, {})[mid] = [model, None]
             continue
         if obj.get("isSidechain") or parent_tool:
             continue
         ts = parse_time(obj.get("timestamp"))
         if kind == "assistant":
-            mid = msg.get("id") or obj.get("requestId") or obj.get("uuid") or id(obj)
+            mid = text_or_none(msg.get("id"), obj.get("requestId"), obj.get("uuid")) or id(obj)
             model = safe_model(msg.get("model"))
             if msg.get("model") is None:
                 no_model += 1
             effort = safe_effort(obj.get("effort") or obj.get("perTurnEffort"))
             for block in msg.get("content") if isinstance(msg.get("content"), list) else []:
                 if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == "Skill":
-                    skill = safe_name((block.get("input") or {}).get("skill"))
+                    tool_input = block.get("input")
+                    skill = safe_name(tool_input.get("skill")) if isinstance(tool_input, dict) else None
                     if not skill:
                         continue
-                    current = Run(skill, "skill-tool", ts, path, obj.get("promptId"))
+                    current = Run(skill, "skill-tool", ts, path, prompt_id)
                     current.skip_ids.add(mid)
                     runs.append(current)
                     if isinstance(block.get("id"), str):
@@ -359,12 +421,22 @@ def parse_transcript(path, warnings, index):
             if isinstance(content, list) else []
         if results:
             for block in results:
-                run = pending.pop(block.get("tool_use_id"), None)
+                tool_use_id = text_or_none(block.get("tool_use_id"))
+                run = pending.pop(tool_use_id, None) if tool_use_id else None
+                if run is None:
+                    continue
+                if block.get("is_error") is True:
+                    # Claude Code refused or failed the Skill call (for example an unanswered
+                    # permission prompt in -p mode): the skill never ran.
+                    runs.remove(run)
+                    if current is run:
+                        current = None
+                    continue
                 detail = obj.get("toolUseResult") or obj.get("tool_use_result")
-                if run is not None and isinstance(detail, dict) and isinstance(detail.get("agentId"), str):
+                if isinstance(detail, dict) and text_or_none(detail.get("agentId")):
                     run.forked, run.agent_id = True, detail["agentId"]
                     run.turns.clear()
-                    run.tool_use_id = block.get("tool_use_id")
+                    run.tool_use_id = tool_use_id
                     if current is run:
                         current = None  # main thread goes on with the session model
             continue
@@ -382,14 +454,14 @@ def parse_transcript(path, warnings, index):
             name = safe_name(slash.group(1)) if slash else None
         current = None  # a genuine human turn closes any open skill window
         if name:
-            current = Run(name, "slash-command", ts, path, obj.get("promptId"))
+            current = Run(name, "slash-command", ts, path, prompt_id)
             runs.append(current)
     info = {"stream": is_stream, "session_id": session_id, "no_model": no_model}
     for run in runs:
         run.version, run.cwd = version, cwd
         if run.forked and not run.turns and run.tool_use_id in stream_fork:
             run.turns = stream_fork[run.tool_use_id]
-    _link_subagents(path, runs, warnings)
+    _link_subagents(path, runs, warnings, index)
     kept = []
     for run in runs:
         if not run.confirmed and index.resolve(run.skill, run.cwd) is None:
@@ -398,7 +470,7 @@ def parse_transcript(path, warnings, index):
     return kept, recognized, info
 
 
-def _link_subagents(path, runs, warnings):
+def _link_subagents(path, runs, warnings, index):
     base = path[:-6] if path.endswith(".jsonl") else path
     folder = os.path.join(base, "subagents")
     if not os.path.isdir(folder):
@@ -410,15 +482,15 @@ def _link_subagents(path, runs, warnings):
         agent_id = fname[len("agent-"):-len(".jsonl")]
         turns, prompts, skills = {}, set(), set()
         for _, obj in read_jsonl(os.path.join(folder, fname), warnings):
-            if isinstance(obj.get("promptId"), str):
+            if text_or_none(obj.get("promptId")):
                 prompts.add(obj["promptId"])
             if obj.get("type") != "assistant" or not isinstance(obj.get("message"), dict):
                 continue
-            if isinstance(obj.get("attributionSkill"), str):
+            if text_or_none(obj.get("attributionSkill")):
                 skills.add(obj["attributionSkill"])
             model = safe_model(obj["message"].get("model"))
             if model:
-                mid = obj["message"].get("id") or obj.get("uuid") or id(obj)
+                mid = text_or_none(obj["message"].get("id"), obj.get("uuid")) or id(obj)
                 turn = turns.setdefault(mid, [model, None])
                 turn[1] = turn[1] or safe_effort(obj.get("effort") or obj.get("perTurnEffort"))
         meta = {}
@@ -432,7 +504,10 @@ def _link_subagents(path, runs, warnings):
     used = set()
     for run in runs:
         found = agents.get(run.agent_id) if run.agent_id else None
-        if found is None and run.via == "slash-command":
+        if found is None and run.via == "slash-command" and _is_fork_skill(index, run):
+            # Only a `context: fork` skill runs in a subagent of its own. A helper
+            # subagent launched from inside a normal skill also carries the skill's
+            # name, but its replies are not the skill's.
             for agent_id, data in agents.items():
                 if agent_id not in used and run.skill in data["skills"] and \
                         (not run.prompt_id or run.prompt_id in data["prompts"]):
@@ -443,6 +518,11 @@ def _link_subagents(path, runs, warnings):
             run.forked, run.confirmed = True, True
             run.turns = dict(found["turns"])
             run.agent = found["type"]
+
+
+def _is_fork_skill(index, run):
+    path = index.resolve(run.skill, run.cwd)
+    return bool(path) and (index.frontmatter(path) or {}).get("context") == "fork"
 
 
 def find_session_file(claude_dir, session_id):
@@ -660,7 +740,8 @@ def render_markdown(receipts, hidden):
             r["claude_code_version"] or "-"))
     out.append("")
     for r in receipts:
-        out.append("- `%s` at %s from `%s`%s" % (r["skill"], r["time"] or "unknown time", r["source"],
+        out.append("- `%s` at %s from `%s`%s" % (r["skill"], r["time"] or "unknown time",
+                                                 r["source"].rsplit(os.sep, 1)[-1],
                                                  (". Fix: " + r["workaround"]) if r["workaround"] else ""))
     out += ["", "Summary: " + summary_line(receipts, hidden), "",
             "_Generated by Skill Receipts %s. No prompts or replies included._" % VERSION]
@@ -723,13 +804,25 @@ def default_transcripts(claude_dir, since):
     return found
 
 
-def might_have_skills(path):
+SKILL_MARKS = (b'"Skill"', b"<command-name>", b'"content":"/', b"local_command")
+CHAT_RECORD = re.compile(rb'"type"\s*:\s*"(?:user|assistant)"')
+
+
+def sniff(path):
+    """Cheap look at a session file: 'skills', 'chat' (no skill marks) or 'none' (no chat records)."""
     try:
         with open(path, "rb") as handle:
             data = handle.read()
     except OSError:
-        return False
-    return any(mark in data for mark in (b'"Skill"', b"<command-name>", b'"content":"/', b"local_command"))
+        return "none"
+    if any(mark in data for mark in SKILL_MARKS):
+        return "skills"
+    return "chat" if CHAT_RECORD.search(data) else "none"
+
+
+def name_some(paths):
+    shown = ", ".join(short(p) for p in paths[:3])
+    return shown + (" and %d more" % (len(paths) - 3) if len(paths) > 3 else "")
 
 
 def run_cli(argv=None):
@@ -752,6 +845,7 @@ def run_cli(argv=None):
     index = SkillIndex(claude_dir, [os.path.abspath(d) for d in args.skills_dir])
 
     runs = []
+    unreadable = []  # files that should hold skill runs but could not be fully read: no clean pass
     for raw in args.transcript:
         path = os.path.abspath(raw)
         found, recognized, info = parse_transcript(path, warnings, index)
@@ -767,6 +861,7 @@ def run_cli(argv=None):
             warnings.append("%s: forked subagent replies are only in headless output when Claude Code runs with "
                             "--forward-subagent-text; or pass the saved session file" % short(path))
         if info["no_model"]:
+            unreadable.append(path)
             warnings.append("%s: %d assistant record(s) have no model field; the transcript format may have "
                             "changed" % (short(path), info["no_model"]))
         runs += found
@@ -784,10 +879,27 @@ def run_cli(argv=None):
         files = default_transcripts(claude_dir, since)
         scanned = "scanned %d session file%s in %s" % (len(files), "" if len(files) == 1 else "s",
                                                          short(os.path.join(claude_dir, "projects")))
+        no_records = []
         for path in files:
-            if might_have_skills(path):
-                found, _, info = parse_transcript(path, warnings, index)
-                runs += found
+            kind = sniff(path)
+            if kind == "none":
+                no_records.append(path)
+            if kind != "skills":
+                continue
+            found, recognized, info = parse_transcript(path, warnings, index)
+            if recognized == 0:
+                unreadable.append(path)
+                warnings.append("%s mentions skills but has no records Skill Receipts can read; the transcript "
+                                "format may have changed" % short(path))
+            elif info["no_model"]:
+                unreadable.append(path)
+                warnings.append("%s: %d assistant record(s) have no model field; the transcript format may have "
+                                "changed" % (short(path), info["no_model"]))
+            runs += found
+        if no_records:
+            warnings.append("%d session file%s with no Claude Code records (empty, or the transcript format "
+                            "changed): %s" % (len(no_records), "" if len(no_records) == 1 else "s",
+                                              name_some(no_records)))
 
     project = os.path.realpath(os.path.expanduser(args.project)) if args.project else None
     receipts, hidden = [], 0
@@ -798,8 +910,8 @@ def run_cli(argv=None):
                 continue
         if args.skill and not (run.skill == args.skill or run.skill.split(":")[-1] == args.skill):
             continue
-        if since and (run.ts is None or run.ts < since):
-            continue
+        if since and run.ts is not None and run.ts < since:
+            continue  # a run without a timestamp (headless output) is kept, with a warning below
         receipt = evaluate(run, index)
         if receipt["verdict"] == NO_PIN and not args.all:
             hidden += 1
@@ -808,6 +920,11 @@ def run_cli(argv=None):
     receipts = [r for _, r in sorted(receipts, key=lambda item: item[0])]
     if args.last:
         receipts = receipts[-args.last:]
+    untimed = sum(1 for r in receipts if r["time"] is None) if since else 0
+    if untimed:
+        warnings.append("%d run%s no timestamp (headless output records none), so --since cannot filter "
+                        "%s; shown anyway" % (untimed, " has" if untimed == 1 else "s have",
+                                              "it" if untimed == 1 else "them"))
 
     if args.format == "json":
         sys.stdout.write(render_json(receipts, hidden, warnings))
@@ -818,6 +935,8 @@ def run_cli(argv=None):
                          else render_text(receipts, hidden, scanned))
     if args.fail_on_mismatch and any(r["verdict"] in MISMATCH for r in receipts):
         return 2
+    if args.fail_on_mismatch and unreadable:
+        raise UsageError("could not read every skill run (%s); not reporting a clean pass" % name_some(unreadable))
     return 0
 
 

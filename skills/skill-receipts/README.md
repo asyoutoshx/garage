@@ -48,7 +48,7 @@ The same folder works as a plain command, from any directory:
 python3 ~/.claude/skills/skill-receipts/skill_receipts.py --last
 ```
 
-Or clone the repository and run `python3 garage/utilities/skill-receipts/skill_receipts.py`.
+Or clone the repository and run `python3 garage/skills/skill-receipts/skill_receipts.py`.
 
 ## Example
 
@@ -142,7 +142,7 @@ The model and effort checks are shown on their own lines. The headline verdict i
 ## Tests
 
 ```bash
-python3 -B -m unittest discover -s utilities/skill-receipts/tests -v
+python3 -B -m unittest discover -s skills/skill-receipts/tests -v
 ```
 
 The suite builds synthetic transcripts that mirror what Claude Code 2.1.337 writes, then checks every verdict, filter, format and exit code, plants canary strings to prove nothing private is printed, and hashes the fixtures to prove nothing is written. [TEST-LOG.md](TEST-LOG.md) has the dated results, including real Claude Code runs.

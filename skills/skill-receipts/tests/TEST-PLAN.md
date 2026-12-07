@@ -3,7 +3,7 @@
 ## Run it
 
 ```bash
-python3 -B -m unittest discover -s utilities/skill-receipts/tests -v
+python3 -B -m unittest discover -s skills/skill-receipts/tests -v
 ```
 
 Each run builds synthetic Claude Code data in a new temp folder with `make_fixtures.py` and points a fake `HOME` at it. Your real `~/.claude` is never read.

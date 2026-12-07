@@ -33,7 +33,7 @@ jobs:
       - name: Unit suite
         run: |
           "$PY" --version
-          "$PY" -B -m unittest discover -s utilities/skill-receipts/tests -v
+          "$PY" -B -m unittest discover -s skills/skill-receipts/tests -v
 
   skill-receipts-package:
     name: skill-receipts package (${{ matrix.os }})
@@ -45,7 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build the zip twice and compare
-        working-directory: utilities/skill-receipts
+        working-directory: skills/skill-receipts
         run: |
           python3 -B tools/build_release.py --out "$RUNNER_TEMP/build-a"
           python3 -B tools/build_release.py --out "$RUNNER_TEMP/build-b"
@@ -64,9 +64,9 @@ jobs:
           SR="$NEWHOME/.claude/skills/skill-receipts/skill_receipts.py"
           test "$(env -i HOME="$NEWHOME" PATH=/usr/bin:/bin python3 -B "$SR" --version)" = "skill-receipts 1.0.0"
           env -i HOME="$NEWHOME" PATH=/usr/bin:/bin python3 -B "$SR" --help > /dev/null
-          python3 -B utilities/skill-receipts/tests/make_fixtures.py "$FX" > /dev/null
+          python3 -B skills/skill-receipts/tests/make_fixtures.py "$FX" > /dev/null
           env -i HOME="$NEWHOME" PATH=/usr/bin:/bin python3 -B "$SR" --claude-dir "$FX/claude" --all --format json > "$RUNNER_TEMP/runs.json"
-          python3 -B utilities/skill-receipts/tests/make_fixtures.py --check "$RUNNER_TEMP/runs.json"
+          python3 -B skills/skill-receipts/tests/make_fixtures.py --check "$RUNNER_TEMP/runs.json"
           set +e; env -i HOME="$NEWHOME" PATH=/usr/bin:/bin python3 -B "$SR" --claude-dir "$FX/claude" --fail-on-mismatch > /dev/null; code=$?; set -e
           test "$code" = 2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

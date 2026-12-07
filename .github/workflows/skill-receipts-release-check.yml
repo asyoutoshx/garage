@@ -58,7 +58,9 @@ jobs:
         run: |
           set -eu
           mkdir -p "$RUNNER_TEMP/tools"
-          curl -fsSL "https://raw.githubusercontent.com/$REPO/$TAG/utilities/skill-receipts/tests/make_fixtures.py" -o "$RUNNER_TEMP/tools/make_fixtures.py"
+          # The item lives in skills/; tags made before the move (1.0.0) have it under utilities/.
+          curl -fsSL "https://raw.githubusercontent.com/$REPO/$TAG/skills/skill-receipts/tests/make_fixtures.py" -o "$RUNNER_TEMP/tools/make_fixtures.py" \
+            || curl -fsSL "https://raw.githubusercontent.com/$REPO/$TAG/utilities/skill-receipts/tests/make_fixtures.py" -o "$RUNNER_TEMP/tools/make_fixtures.py"
           /usr/bin/python3 -B "$RUNNER_TEMP/tools/make_fixtures.py" "$RUNNER_TEMP/fixtures" > /dev/null
           env -i HOME="$NEWHOME" PATH=/usr/bin:/bin /usr/bin/python3 -B "$SR" --claude-dir "$RUNNER_TEMP/fixtures/claude" --all --format json > "$RUNNER_TEMP/runs.json"
           /usr/bin/python3 -B "$RUNNER_TEMP/tools/make_fixtures.py" --check "$RUNNER_TEMP/runs.json"

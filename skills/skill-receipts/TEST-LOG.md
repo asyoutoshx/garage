@@ -11,8 +11,8 @@ Version 1.0.0, tested on Monday 7 December 2026.
 ## Unit suite
 
 ```bash
-/usr/bin/python3 -B -m unittest discover -s utilities/skill-receipts/tests -v
-python3 -B -m unittest discover -s utilities/skill-receipts/tests -v   # 3.15.0
+/usr/bin/python3 -B -m unittest discover -s skills/skill-receipts/tests -v
+python3 -B -m unittest discover -s skills/skill-receipts/tests -v   # 3.15.0
 ```
 
 Result on both: `Ran 28 tests ... OK`, none skipped. The fixtures are synthetic transcripts shaped like the files Claude Code 2.1.337 wrote in the T16 runs below.
